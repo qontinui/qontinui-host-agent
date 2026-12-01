@@ -18,12 +18,12 @@ on:
   pull_request:
 
 # Cancel superseded PR runs only. A cancelled main or merge-candidate run
-# leaves a non-success row on a ref coord reads. Push runs are grouped by sha,
-# not ref: GitHub keeps one PENDING run per group and cancels it when a newer
+# leaves a non-success row on a ref coord reads. Push runs are grouped by ref
+# AND sha, not ref alone: GitHub keeps one PENDING run per group and cancels it when a newer
 # one joins, even with cancel-in-progress false, so a ref-keyed group would
 # still cancel an intermediate main run on rapid pushes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -49,8 +49,7 @@ jobs:
             test -s "$f" || { echo "::error::missing or empty: $f"; exit 1; }
           done
 
-      # stdlib only (tomllib, Python 3.11+). .qontinui/config.yml is not
-      # checked here: coord ingests and validates it on push.
+      # stdlib only (tomllib, Python 3.11+).
       - name: TOML under .qontinui parses
         shell: bash
         run: |

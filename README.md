@@ -22,7 +22,7 @@ coord door built for that purpose.
 
 ## Planned shape
 
-Nothing below exists yet. The design is being settled in the plan linked below.
+Nothing below exists yet. The design is being settled in an internal plan (see below).
 
 - A Rust workspace with a collector crate, extracted later from the Qontinui
   runner's computer collector.
