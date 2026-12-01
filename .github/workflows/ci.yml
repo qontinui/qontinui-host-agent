@@ -1,0 +1,61 @@
+name: qontinui CI
+
+# The workflow name is the check context coord's merge engine reads. Keep it
+# stable ("qontinui CI"); renaming it orphans the recorded CI baseline.
+
+# The `push:` trigger must stay, with all three merge-candidate prefixes. coord's
+# merge train pushes `merge-candidate/<uuid>` (and the -batch / -spec variants)
+# and waits for check runs on that ref; a pull_request-only workflow can never
+# produce them. `main` stays so coord has a baseline on the default branch.
+# `pull_request:` is left unfiltered so stacked PRs still get CI.
+on:
+  push:
+    branches:
+      - main
+      - 'merge-candidate/**'
+      - 'merge-candidate-spec/**'
+      - 'merge-candidate-batch/**'
+  pull_request:
+
+# Cancel superseded PR runs only. Cancelling a main or merge-candidate run
+# leaves a non-success row on a ref coord reads.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Scaffold-only check: the repository has no code yet. When the Rust
+  # workspace lands, replace this job with fmt / clippy / test.
+  scaffold:
+    # Public repo: GitHub's standard hosted runners are free.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Required files are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in README.md LICENSE .gitignore; do
+            test -s "$f" || { echo "::error::missing or empty: $f"; exit 1; }
+          done
+
+      - name: TOML and YAML under .qontinui parse
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for f in .qontinui/*.toml; do
+            python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$f"
+            echo "ok: $f"
+          done
+          for f in .qontinui/*.yml .qontinui/*.yaml; do
+            python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$f"
+            echo "ok: $f"
+          done
