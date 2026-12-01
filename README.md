@@ -33,9 +33,10 @@ Nothing below exists yet. The design is being settled in the plan linked below.
 
 ## Plan
 
-[`2026-12-01-ci-only-hosts-report-capacity-and-load-to-coord-computers`](https://github.com/qontinui/qontinui-dev-notes/blob/main/plans/2026-12-01-ci-only-hosts-report-capacity-and-load-to-coord-computers.md)
-in `qontinui-dev-notes`.
+The design lives in the maintainers' internal plan
+`2026-12-01-ci-only-hosts-report-capacity-and-load-to-coord-computers`, which is
+not public. This README will carry the design once code lands.
 
 ## License
 
-[AGPL-3.0](LICENSE), like the other Qontinui repositories.
+[AGPL-3.0](LICENSE), like the Qontinui runner and core library.

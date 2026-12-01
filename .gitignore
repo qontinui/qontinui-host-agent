@@ -12,3 +12,5 @@ Thumbs.db
 # file on the host, never in this repository.
 *.secret
 .env
+.env.*
+!.env.example

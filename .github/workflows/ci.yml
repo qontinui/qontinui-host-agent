@@ -17,10 +17,13 @@ on:
       - 'merge-candidate-batch/**'
   pull_request:
 
-# Cancel superseded PR runs only. Cancelling a main or merge-candidate run
-# leaves a non-success row on a ref coord reads.
+# Cancel superseded PR runs only. A cancelled main or merge-candidate run
+# leaves a non-success row on a ref coord reads. Push runs are grouped by sha,
+# not ref: GitHub keeps one PENDING run per group and cancels it when a newer
+# one joins, even with cancel-in-progress false, so a ref-keyed group would
+# still cancel an intermediate main run on rapid pushes.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -46,16 +49,14 @@ jobs:
             test -s "$f" || { echo "::error::missing or empty: $f"; exit 1; }
           done
 
-      - name: TOML and YAML under .qontinui parse
+      # stdlib only (tomllib, Python 3.11+). .qontinui/config.yml is not
+      # checked here: coord ingests and validates it on push.
+      - name: TOML under .qontinui parses
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
           for f in .qontinui/*.toml; do
             python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$f"
-            echo "ok: $f"
-          done
-          for f in .qontinui/*.yml .qontinui/*.yaml; do
-            python3 -c 'import sys, yaml; yaml.safe_load(open(sys.argv[1]))' "$f"
             echo "ok: $f"
           done
