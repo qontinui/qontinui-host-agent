@@ -1,0 +1,61 @@
+name: qontinui CI
+
+# The workflow name is the check context coord's merge engine reads. Keep it
+# stable ("qontinui CI"); renaming it orphans the recorded CI baseline.
+
+# The `push:` trigger must stay, with all three merge-candidate prefixes. coord's
+# merge train pushes `merge-candidate/<uuid>` (and the -batch / -spec variants)
+# and waits for check runs on that ref; a pull_request-only workflow can never
+# produce them. `main` stays so coord has a baseline on the default branch.
+# `pull_request:` is left unfiltered so stacked PRs still get CI.
+on:
+  push:
+    branches:
+      - main
+      - 'merge-candidate/**'
+      - 'merge-candidate-spec/**'
+      - 'merge-candidate-batch/**'
+  pull_request:
+
+# Cancel superseded PR runs only. A cancelled main or merge-candidate run
+# leaves a non-success row on a ref coord reads. Push runs are grouped by ref
+# AND sha, not ref alone: GitHub keeps one PENDING run per group and cancels it when a newer
+# one joins, even with cancel-in-progress false, so a ref-keyed group would
+# still cancel an intermediate main run on rapid pushes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || format('{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  # Scaffold-only check: the repository has no code yet. When the Rust
+  # workspace lands, replace this job with fmt / clippy / test.
+  scaffold:
+    # Public repo: GitHub's standard hosted runners are free.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Required files are present
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in README.md LICENSE .gitignore; do
+            test -s "$f" || { echo "::error::missing or empty: $f"; exit 1; }
+          done
+
+      # stdlib only (tomllib, Python 3.11+).
+      - name: TOML under .qontinui parses
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for f in .qontinui/*.toml; do
+            python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$f"
+            echo "ok: $f"
+          done

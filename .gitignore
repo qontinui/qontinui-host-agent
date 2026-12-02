@@ -1,0 +1,16 @@
+# Rust build output
+/target/
+
+# Editor and OS files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Never commit credentials. The agent's enrolment secret lives in a root-only
+# file on the host, never in this repository.
+*.secret
+.env
+.env.*
+!.env.example
