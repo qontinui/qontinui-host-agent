@@ -68,8 +68,10 @@ jobs:
   #     on it again. Decided in each leg's `runs-on`, which reads `route`'s
   #     labels only on attempt 1;
   #   - a job that touches host state (Phase 6's Windows service
-  #     install/uninstall test) and the release job, which holds secrets. Those
-  #     jobs are pinned to hosted runners and never read these variables.
+  #     install/uninstall test, not yet written) and the release job (not yet
+  #     written), which holds secrets. When added, those jobs MUST be pinned to
+  #     hosted runners (ubuntu-latest / windows-latest) and never read these
+  #     variables.
   # No test reads a live runner wherever it runs: the runner-host probes are
   # injected.
   #
@@ -106,7 +108,7 @@ jobs:
           HOST_AGENT_CI_LINUX_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: >-
           python3 -B scripts/route-ci-lane.py
-          --self-hosted-labels self-hosted,Linux,X64,qontinui-host-nawa,qontinui,ram-4g
+          --self-hosted-labels self-hosted,Linux,X64,qontinui,ram-4g
           --env-prefix HOST_AGENT_CI_LINUX
           --title "rust (linux)"
           --default-lane hosted
@@ -144,14 +146,14 @@ jobs:
           - os: linux
             lane_var: HOST_AGENT_CI_LANE
             route_output: linux_labels
-            pool: '["self-hosted","Linux","X64","qontinui-host-nawa","qontinui","ram-4g"]'
+            pool: '["self-hosted","Linux","X64","qontinui","ram-4g"]'
             hosted: '["ubuntu-latest"]'
           - os: windows
             lane_var: HOST_AGENT_CI_WINDOWS_LANE
             route_output: windows_labels
             pool: '["self-hosted","Windows","X64","qontinui","ram-4g"]'
             hosted: '["windows-latest"]'
-    # coord-pools: [self-hosted, Linux, X64, qontinui-host-nawa, qontinui, ram-4g] | [ubuntu-latest]
+    # coord-pools: [self-hosted, Linux, X64, qontinui, ram-4g] | [ubuntu-latest]
     # coord-pools: [self-hosted, Windows, X64, qontinui, ram-4g] | [windows-latest]
     runs-on: ${{ fromJSON((github.run_attempt == 1 && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars[matrix.lane_var] == 'self-hosted' && matrix.pool) || (github.run_attempt == 1 && needs.route.outputs[matrix.route_output]) || matrix.hosted) }}
     timeout-minutes: 30

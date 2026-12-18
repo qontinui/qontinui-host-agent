@@ -14,3 +14,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+
+# Python bytecode (the copied lint scripts are run locally)
+__pycache__/
+*.pyc
