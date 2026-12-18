@@ -3,7 +3,8 @@
 A standalone, versioned host agent for fleet machines that run CI runners but no
 Qontinui runner.
 
-**Status: pre-alpha — scaffold only.** There is no code here yet.
+**Status: pre-alpha.** The Rust workspace exists, with one placeholder crate
+(`crates/host-collector`); the collector itself is not written yet.
 
 ## What it is for
 
@@ -22,7 +23,8 @@ coord door built for that purpose.
 
 ## Planned shape
 
-Nothing below exists yet. The design is being settled in an internal plan (see below).
+Only the workspace skeleton and CI exist so far. The design is being settled in
+an internal plan (see below).
 
 - A Rust workspace with a collector crate, extracted later from the Qontinui
   runner's computer collector.
@@ -30,6 +32,21 @@ Nothing below exists yet. The design is being settled in an internal plan (see b
 - Checksummed releases.
 - An installer that reads the enrolment credential from a file only root (or
   SYSTEM) can read.
+
+## Building and CI
+
+The toolchain is pinned in `rust-toolchain.toml`. CI (`.github/workflows/ci.yml`,
+workflow name `qontinui CI`) runs, on Linux and on Windows:
+
+```bash
+cargo fmt --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+It also runs the public-repository runner-exposure check against this
+repository's workflows. The scripts under `scripts/` are verbatim copies from the
+fleet's configuration repository; see `scripts/README.md`.
 
 ## Plan
 

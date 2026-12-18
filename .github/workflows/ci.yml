@@ -29,11 +29,163 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  # Scaffold-only check: the repository has no code yet. When the Rust
-  # workspace lands, replace this job with fmt / clippy / test.
-  scaffold:
-    # Public repo: GitHub's standard hosted runners are free.
+  # ── Where the Rust legs run ─────────────────────────────────────────────
+  #
+  # Each Rust leg (`rust (linux)`, `rust (windows)`) runs on GitHub's standard
+  # hosted runners unless a repository variable sends it to the fleet's
+  # self-hosted pool. The hosted runner is the FLOOR: every path that is not a
+  # deliberate, readable choice of the pool lands there.
+  #
+  #   HOST_AGENT_CI_LANE          picks the Linux leg's lane
+  #   HOST_AGENT_CI_WINDOWS_LANE  picks the Windows leg's lane
+  #
+  #     = auto         `route` runs and decides (pool, or the floor when the
+  #                    pool is STALLED, SATURATED or unreadable)
+  #     = self-hosted  `route` is skipped for that leg; it goes to the pool
+  #                    unconditionally, with no overflow
+  #     = hosted | unset | anything else
+  #                    the leg is hosted (the default)
+  #
+  # Two variables, not one, because the two pools are independent: the Windows
+  # label set below is a capability set, and no Windows registration was
+  # verified to carry it when this was written. Leave
+  # HOST_AGENT_CI_WINDOWS_LANE unset until one does: under `auto` an EMPTY pool
+  # reads HEALTHY until the first job routed to it stalls.
+  #
+  # The decision is a VERBATIM copy of qontinui-claude-config
+  # `scripts/route-ci-lane.py` (provenance and blob id in scripts/README.md),
+  # invoked as qontinui-runner's ci.yml invokes it. Re-sync by copying the file
+  # again, never by editing it here.
+  #
+  # Always hosted, whatever the variables say:
+  #   - a FORK pull_request (head repo != this repo);
+  #   - every re-run (run_attempt > 1): a pool that picks jobs up and then
+  #     fails them reads healthy to the queue signal, so a retry must not land
+  #     on it again. Decided in each leg's `runs-on`, which reads `route`'s
+  #     labels only on attempt 1;
+  #   - a job that touches host state (Phase 6's Windows service
+  #     install/uninstall test) and the release job, which holds secrets. Those
+  #     jobs are pinned to hosted runners and never read these variables.
+  # No test reads a live runner wherever it runs: the runner-host probes are
+  # injected.
+  #
+  # The router ALWAYS exits 0 with outputs written, and each leg runs under
+  # `!cancelled()` with a hosted fallback, so a `route` that fails, times out
+  # or is skipped leaves the leg on the floor, never SKIPPED (which coord's
+  # check classification would count as passing).
+  route:
+    if: ${{ (vars.HOST_AGENT_CI_LANE == 'auto' || vars.HOST_AGENT_CI_WINDOWS_LANE == 'auto') && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # coord-pools: [ubuntu-latest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      linux_labels: ${{ steps.linux.outputs.labels }}
+      windows_labels: ${{ steps.windows.outputs.labels }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      - name: Route the Linux leg
+        id: linux
+        if: ${{ vars.HOST_AGENT_CI_LANE == 'auto' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST_AGENT_CI_LINUX_LANE: ${{ vars.HOST_AGENT_CI_LANE }}
+          HOST_AGENT_CI_LINUX_LANE_SOURCE: repo variable HOST_AGENT_CI_LANE
+          HOST_AGENT_CI_LINUX_HOSTED_LABEL: ubuntu-latest
+          HOST_AGENT_CI_LINUX_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: >-
+          python3 -B scripts/route-ci-lane.py
+          --self-hosted-labels self-hosted,Linux,X64,qontinui-host-nawa,qontinui,ram-4g
+          --env-prefix HOST_AGENT_CI_LINUX
+          --title "rust (linux)"
+          --default-lane hosted
+          --hosted-on-rerun
+
+      - name: Route the Windows leg
+        id: windows
+        if: ${{ vars.HOST_AGENT_CI_WINDOWS_LANE == 'auto' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOST_AGENT_CI_WINDOWS_LANE: ${{ vars.HOST_AGENT_CI_WINDOWS_LANE }}
+          HOST_AGENT_CI_WINDOWS_LANE_SOURCE: repo variable HOST_AGENT_CI_WINDOWS_LANE
+          HOST_AGENT_CI_WINDOWS_HOSTED_LABEL: windows-latest
+          HOST_AGENT_CI_WINDOWS_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: >-
+          python3 -B scripts/route-ci-lane.py
+          --self-hosted-labels self-hosted,Windows,X64,qontinui,ram-4g
+          --env-prefix HOST_AGENT_CI_WINDOWS
+          --title "rust (windows)"
+          --default-lane hosted
+          --hosted-on-rerun
+
+  # fmt, clippy and test, on Linux and on Windows. The label sets are spelled
+  # twice (here in `pool`, and in `route`'s --self-hosted-labels); change both
+  # together.
+  rust:
+    name: rust (${{ matrix.os }})
+    needs: [route]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            lane_var: HOST_AGENT_CI_LANE
+            route_output: linux_labels
+            pool: '["self-hosted","Linux","X64","qontinui-host-nawa","qontinui","ram-4g"]'
+            hosted: '["ubuntu-latest"]'
+          - os: windows
+            lane_var: HOST_AGENT_CI_WINDOWS_LANE
+            route_output: windows_labels
+            pool: '["self-hosted","Windows","X64","qontinui","ram-4g"]'
+            hosted: '["windows-latest"]'
+    # coord-pools: [self-hosted, Linux, X64, qontinui-host-nawa, qontinui, ram-4g] | [ubuntu-latest]
+    # coord-pools: [self-hosted, Windows, X64, qontinui, ram-4g] | [windows-latest]
+    runs-on: ${{ fromJSON((github.run_attempt == 1 && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars[matrix.lane_var] == 'self-hosted' && matrix.pool) || (github.run_attempt == 1 && needs.route.outputs[matrix.route_output]) || matrix.hosted) }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      # Installs the channel and components rust-toolchain.toml pins.
+      - name: Install the pinned toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: cargo fmt
+        run: cargo fmt --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace --locked
+
+  # The trust-boundary check (decision_record/self-hosted-runners-on-public-repos,
+  # conditions 1 and 3). The fleet-wide detector is qontinui-claude-config's
+  # hourly `public-repo-runner-exposure` scan, which covers this public
+  # repository. This leg runs a VERBATIM copy of that lint
+  # (scripts/lint-public-repo-runner-exposure.py; provenance in
+  # scripts/README.md) against THIS tree's workflows, so a change that would
+  # put a privileged-trigger job on a self-hosted label goes red on its own
+  # pull request. It cannot read the fork-approval policy (that needs
+  # administration read), so condition 1 reports WARN here and is settled by
+  # the hourly scan. Hosted on purpose: it must not depend on the pool it
+  # judges.
+  runner-exposure:
+    # coord-pools: [ubuntu-latest]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,21 +193,30 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Required files are present
-        shell: bash
-        run: |
-          set -euo pipefail
-          for f in README.md LICENSE .gitignore; do
-            test -s "$f" || { echo "::error::missing or empty: $f"; exit 1; }
-          done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      # stdlib only (tomllib, Python 3.11+).
-      - name: TOML under .qontinui parses
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Check public-repo runner exposure (this repository)
         shell: bash
         run: |
-          set -euo pipefail
-          shopt -s nullglob
-          for f in .qontinui/*.toml; do
-            python3 -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' "$f"
-            echo "ok: $f"
+          set -uo pipefail
+          # `--source dir` reads every directory under --root as one repo, so
+          # give it a root holding only this checkout, under the repo's name.
+          root="$RUNNER_TEMP/exposure-root"
+          mkdir -p "$root"
+          ln -s "$GITHUB_WORKSPACE" "$root/${GITHUB_REPOSITORY#*/}"
+          rc=0
+          python3 scripts/lint-public-repo-runner-exposure.py --source dir --root "$root" >report.txt || rc=$?
+          cat report.txt
+          { echo '## public-repo runner exposure'; echo; echo '```'; cat report.txt; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          { grep -E '^(EXPOSED|STALE|UNKNOWN) ' report.txt || true; } | while IFS= read -r line; do
+            echo "::error::$line"
           done
+          { grep -E '^WARN ' report.txt || true; } | while IFS= read -r line; do
+            echo "::warning::$line"
+          done
+          exit "$rc"
