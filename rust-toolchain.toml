@@ -1,0 +1,5 @@
+# Pinned to the Qontinui runner's channel (qontinui-runner rust-toolchain.toml).
+# Move both together.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]

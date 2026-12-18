@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/host-collector",
+]
+
+[workspace.package]
+version = "0.1.0"
+license = "AGPL-3.0-or-later"
+edition = "2021"
+repository = "https://github.com/qontinui/qontinui-host-agent"
