@@ -50,11 +50,13 @@ jobs:
   #     = hosted | unset | anything else
   #                    the leg is hosted (the default)
   #
-  # Two variables, not one, because the two pools are independent: the Windows
-  # label set below is a capability set, and no Windows registration was
-  # verified to carry it when this was written. Leave
-  # HOST_AGENT_CI_WINDOWS_LANE unset until one does: under `auto` an EMPTY pool
-  # reads HEALTHY until the first job routed to it stalls.
+  # Two variables, not one, because the two pools are independent. BOTH label
+  # sets below are capability sets (no host name in either), and no
+  # registration was verified to carry either set when this was written. Leave
+  # HOST_AGENT_CI_LANE and HOST_AGENT_CI_WINDOWS_LANE unset until a runner
+  # registration carrying that leg's labels is verified (operator gate
+  # 565a5cdc-c18f-484c-87c9-91439c9b34ab): under `auto` an EMPTY pool reads
+  # HEALTHY until the first job routed to it stalls.
   #
   # The decision is a VERBATIM copy of qontinui-claude-config
   # `scripts/route-ci-lane.py` (provenance and blob id in scripts/README.md),

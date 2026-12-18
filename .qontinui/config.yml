@@ -7,6 +7,11 @@ merge:
   - package.json
   - package-lock.json
   - pnpm-lock.yaml
+  - .github/**
+  - Cargo.toml
+  - Cargo.lock
+  - rust-toolchain.toml
+  - scripts/**
   auto_merge_categories:
   - docs
   - test
